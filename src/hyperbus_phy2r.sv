@@ -40,8 +40,8 @@ module hyperbus_phy2r #(
 
    localparam  int unsigned NumAxiBytes = AxiDataWidth/8;
    localparam  int unsigned NumPhyBytes = NumPhys*2;
-   localparam  int unsigned AxiBytesInPhyBeat = NumAxiBytes/NumPhyBytes;
-   localparam  int unsigned WordCntWidth = (AxiBytesInPhyBeat==1) ? 1 : $clog2(AxiBytesInPhyBeat);
+   localparam  int unsigned AxiBytesInPhyBeat = hyperbus_pkg::calc_axi_bytes_in_phy_beat(AxiDataWidth, NumPhys);
+   localparam  int unsigned WordCntWidth = hyperbus_pkg::calc_word_cnt_width(AxiDataWidth, NumPhys);
 
    logic [BurstLength-1:0] byte_axi_addr_d, byte_axi_addr_q;
    logic [BurstLength-1:0] byte_phy_cnt_d, byte_phy_cnt_q;

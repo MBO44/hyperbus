@@ -32,8 +32,8 @@ module hyperbus_w2phy #(
 
    localparam  int unsigned NumAxiBytes = AxiDataWidth/8;
    localparam  int unsigned NumPhyBytes = NumPhys*2;
-   localparam  int unsigned AxiBytesInPhyBeat = NumAxiBytes/NumPhyBytes;
-   localparam  int unsigned WordCntWidth = (AxiBytesInPhyBeat==1) ? 1 : $clog2(AxiBytesInPhyBeat);
+   localparam  int unsigned AxiBytesInPhyBeat = hyperbus_pkg::calc_axi_bytes_in_phy_beat(AxiDataWidth, NumPhys);
+   localparam  int unsigned WordCntWidth = hyperbus_pkg::calc_word_cnt_width(AxiDataWidth, NumPhys);
    // Cutting the combinatorial path between AXI master and cdc fifo
    typedef enum logic [2:0] {
        Idle,

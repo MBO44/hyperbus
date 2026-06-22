@@ -163,7 +163,7 @@ module hyperbus_axi #(
 
     logic [1:0]      phys_in_use;
 
-    assign phys_in_use = (NumPhys==2) ? (phys_in_use_i + 1) : 1;
+    assign phys_in_use = hyperbus_pkg::calc_phys_in_use(NumPhys, phys_in_use_i);
 
     // ============================
     //    Serialize requests
