@@ -60,7 +60,7 @@ module hyperbus_phy import hyperbus_pkg::*; #(
 
     logic [1:0]                  phys_in_use;
 
-    assign phys_in_use = (NumPhys==2) ? (cfg_i.phys_in_use + 1) : 1;
+    assign phys_in_use = hyperbus_pkg::calc_phys_in_use(NumPhys, cfg_i.phys_in_use);
 
     // PHY state
     hyper_phy_state_t       state_d,    state_q;
@@ -90,6 +90,7 @@ module hyperbus_phy import hyperbus_pkg::*; #(
     logic ctl_rclk_ena;
     logic ctl_rcnt_ena;
     logic ctl_wclk_ena;
+    logic ctl_force_terminate;
 
     // Command-address
     hyper_phy_ca_t  ca;
@@ -231,6 +232,7 @@ module hyperbus_phy import hyperbus_pkg::*; #(
     assign ctl_timer_two        = (timer_q == 2);
     assign ctl_timer_one        = (timer_q == 1);
     assign ctl_timer_zero       = (timer_q == 0);
+    assign ctl_force_terminate  = ctl_timer_one;
 
     assign busy_o = (state_q != Idle);
 
@@ -329,8 +331,7 @@ module hyperbus_phy import hyperbus_pkg::*; #(
                         state_d = WaitXfer;
                     end
                 end
-                // Force-terminate access on burst time limit
-                if (ctl_timer_one) begin
+                if (ctl_force_terminate) begin
                     timer_d = cfg_i.t_csh_cycles;
                     state_d = WaitXfer;
                 end
@@ -351,8 +352,7 @@ module hyperbus_phy import hyperbus_pkg::*; #(
                         state_d         = WaitXfer;
                     end
                 end
-                // Force-terminate access on burst time limit
-                if (ctl_timer_one) begin
+                if (ctl_force_terminate) begin
                     timer_d = cfg_i.t_csh_cycles;
                     state_d = WaitXfer;
                 end

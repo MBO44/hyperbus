@@ -269,6 +269,38 @@ module fixture_hyperbus #(
 
     // -------------------------- TB TASKS --------------------------
 
+    // Shared utility: advance burst address after each beat
+    function automatic axi_addr_t next_burst_addr(
+        input axi_addr_t      current_addr,
+        input axi_pkg::size_t size,
+        input bit             is_first_beat
+    );
+        if (is_first_beat)
+            return ((current_addr >> size) << size) + (2**size);
+        else
+            return current_addr + (2**size);
+    endfunction
+
+    // Shared utility: compute byte-lane loop start for a burst beat
+    function automatic int unsigned beat_byte_start(
+        input axi_addr_t      addr,
+        input axi_pkg::size_t size
+    );
+        return addr[AxiMaxSize-1:0];
+    endfunction
+
+    // Shared utility: compute byte-lane loop end for a burst beat
+    function automatic int unsigned beat_byte_end(
+        input axi_addr_t      addr,
+        input axi_pkg::size_t size,
+        input bit             is_first_beat
+    );
+        if (is_first_beat)
+            return ((addr[AxiMaxSize-1:0] >> size) << size) + (2**size);
+        else
+            return addr[AxiMaxSize-1:0] + (2**size);
+    endfunction
+
    
      class SetConfig;
         int cfg_address;
@@ -345,6 +377,8 @@ module fixture_hyperbus #(
         input axi_pkg::len_t  burst_len;
         input axi_pkg::size_t size;
 
+        int unsigned byte_start, byte_end;
+
         @(posedge sys_clk);
 
         ar_beat.ax_addr  = raddr;
@@ -369,14 +403,10 @@ module fixture_hyperbus #(
               $display("%x", r_beat.r_data);
               `endif
               trans_rdata = '1;
-              if (i==0) begin
-                 for(k =temp_raddr[AxiMaxSize-1:0]; k<((temp_raddr[AxiMaxSize-1:0]>>size)<<size) + (2**size) ; k++) begin 
-                   trans_rdata[k*8 +:8] = r_beat.r_data[(k*8) +: 8];
-                 end
-              end else begin
-                 for(j=temp_raddr[AxiMaxSize-1:0]; j<temp_raddr[AxiMaxSize-1:0]+(2**size); j++) begin
-                    trans_rdata[j*8 +:8] = r_beat.r_data[(j*8) +: 8];
-                 end
+              byte_start = beat_byte_start(temp_raddr, size);
+              byte_end   = beat_byte_end(temp_raddr, size, (i == 0));
+              for(k = byte_start; k < byte_end; k++) begin
+                trans_rdata[k*8 +:8] = r_beat.r_data[(k*8) +: 8];
               end
               $fwrite(fr, "%x %x %d\n", trans_rdata, temp_raddr, (((temp_raddr[AxiMaxSize-1:0]>>size)<<size) + (2**size)));
               if(memory[read_index]!=trans_rdata) begin
@@ -386,10 +416,7 @@ module fixture_hyperbus #(
                  $fatal(1,"Xs @%x\n",temp_raddr);
               end   
               read_index++;
-              if(i==0)
-                temp_raddr = ((temp_raddr>>size)<<size) + (2**size);
-              else
-                temp_raddr = temp_raddr + (2**size);    
+              temp_raddr = next_burst_addr(temp_raddr, size, (i == 0));
               last_raddr = temp_raddr[AxiMaxSize-1:0] + (2**size);       
           end // for (int unsigned i = 0; i < burst_len + 1; i++)
         end
@@ -403,6 +430,8 @@ module fixture_hyperbus #(
         input axi_pkg::size_t size;
         input logic           clear;
         input axi_strb_t      wstrb;
+
+        int unsigned byte_start, byte_end;
 
         @(posedge sys_clk);
 
@@ -438,14 +467,10 @@ module fixture_hyperbus #(
               $display("%p", w_beat);
               $display("%x", w_beat.w_data);
               `endif
-              if (i==0) begin
-                 for (k = temp_waddr[AxiMaxSize-1:0]; k<(((temp_waddr[AxiMaxSize-1:0]>>size)<<size) + (2**size)) ; k++)  begin
-                   trans_wdata[k*8 +:8] = (wstrb[k]) ? w_beat.w_data[(k*8) +: 8] : '1;
-                 end
-              end else begin
-                 for(j=temp_waddr[AxiMaxSize-1:0]; j<temp_waddr[AxiMaxSize-1:0]+(2**size); j++) begin
-                    trans_wdata[j*8 +:8] = (wstrb[j]) ? w_beat.w_data[(j*8) +: 8] : '1;
-                 end
+              byte_start = beat_byte_start(temp_waddr, size);
+              byte_end   = beat_byte_end(temp_waddr, size, (i == 0));
+              for(k = byte_start; k < byte_end; k++) begin
+                trans_wdata[k*8 +:8] = (wstrb[k]) ? w_beat.w_data[(k*8) +: 8] : '1;
               end
               $fwrite(fw, "%x %x %x %d %d \n",  w_beat.w_data, trans_wdata, temp_waddr, (((temp_waddr[AxiMaxSize-1:0]>>size)<<size) + (2**size)), write_index);
               memory[write_index]=trans_wdata;
@@ -453,10 +478,7 @@ module fixture_hyperbus #(
                  $fatal(1,"Xs @%x\n",temp_waddr);
               end   
               write_index++;
-              if(i==0)
-                temp_waddr = ((temp_waddr>>size)<<size) + (2**size);
-              else
-                temp_waddr = temp_waddr + (2**size);
+              temp_waddr = next_burst_addr(temp_waddr, size, (i == 0));
               last_waddr = temp_waddr[AxiMaxSize-1:0] + (2**size);
           end // for (int unsigned i = 0; i < burst_len + 1; i++)
           

@@ -58,6 +58,31 @@ package hyperbus_pkg;
     } hyper_phy_ca_t;
 
 
+    // Shared utility: effective number of active PHYs (1 or 2)
+    function automatic logic [1:0] calc_phys_in_use(
+        input int unsigned NumPhys,
+        input logic        phys_in_use_cfg
+    );
+        return (NumPhys == 2) ? (phys_in_use_cfg + 1) : 2'(1);
+    endfunction
+
+    // Shared utility: number of AXI-side bytes per PHY beat
+    function automatic int unsigned calc_axi_bytes_in_phy_beat(
+        input int unsigned AxiDataWidth,
+        input int unsigned NumPhys
+    );
+        return (AxiDataWidth / 8) / (NumPhys * 2);
+    endfunction
+
+    // Shared utility: word counter width for PHY<->AXI conversion
+    function automatic int unsigned calc_word_cnt_width(
+        input int unsigned AxiDataWidth,
+        input int unsigned NumPhys
+    );
+        automatic int unsigned AxiBytesInPhyBeat = calc_axi_bytes_in_phy_beat(AxiDataWidth, NumPhys);
+        return (AxiBytesInPhyBeat == 1) ? 1 : $clog2(AxiBytesInPhyBeat);
+    endfunction
+
     // Register reset values
     function automatic hyper_cfg_t gen_RstCfg(input int unsigned NumPhys, input int unsigned MinFreqMhz);
         // MinFreqMHz = 100 is the spec conform version and should not be changed
