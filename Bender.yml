@@ -48,4 +48,11 @@ sources:
         - test/hyperbus_tb.sv
         - test/dut_if.sv
         - test/axi_hyper_tb.sv
+    - target: unit_test
+      files:
+        # Unit tests for individual modules
+        - test/hyperbus_clk_gen_tb.sv
+        - test/hyperbus_ddr_out_tb.sv
+        - test/hyperbus_clock_diff_out_tb.sv
+        - test/hyperbus_cfg_regs_tb.sv
     - src/hyperbus.sv
