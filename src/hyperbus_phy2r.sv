@@ -90,10 +90,11 @@ module hyperbus_phy2r #(
       data_buffer_d = data_buffer_q;
       if (state_d==Idle) begin
          data_buffer_d.last = 1'b0;
+         data_buffer_d.error = 1'b0;
          data_buffer_d.data = '0; // for debug
       end else if (phy_ready_o && phy_valid_i) begin
          data_buffer_d.data[word_cnt*(16*NumPhys) +: (16*NumPhys)] = data_i;
-         data_buffer_d.error = error_i;
+         data_buffer_d.error = data_buffer_q.error | error_i;
          data_buffer_d.last = last_i;
       end
    end
