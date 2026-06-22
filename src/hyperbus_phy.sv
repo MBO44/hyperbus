@@ -91,6 +91,10 @@ module hyperbus_phy import hyperbus_pkg::*; #(
     logic ctl_rcnt_ena;
     logic ctl_wclk_ena;
 
+    // Segment progress and transfer error tracking
+    logic segment_progress_d, segment_progress_q;
+    logic tf_error_d, tf_error_q;
+
     // Command-address
     hyper_phy_ca_t  ca;
 
@@ -184,7 +188,7 @@ module hyperbus_phy import hyperbus_pkg::*; #(
 
     // Write response dataflow
     assign b_valid_o        = b_pending_q;
-    assign b_error_o        = 1'b0;            // TODO
+    assign b_error_o        = tf_error_q;
     assign b_pending_clear  = b_valid_o & b_ready_i;
 
     // FF indicating whether B response pending
@@ -196,7 +200,7 @@ module hyperbus_phy import hyperbus_pkg::*; #(
 
     // Read response dataflow
     assign rx_data_o = trx_rx_data;
-    assign rx_error_o = 1'b0;
+    assign rx_error_o = tf_error_q;
     assign rx_last_o = (state_q != Read) & ctl_tf_burst_done & (r_outstand_q == 1);
 
     assign trx_rx_ready     = rx_ready_i;
@@ -252,6 +256,9 @@ module hyperbus_phy import hyperbus_pkg::*; #(
         // Tri-state control of dq and rwds
         trx_tx_rwds_oe = 1'b0;
         trx_tx_data_oe = 1'b0;
+        // Segment progress and error tracking defaults
+        segment_progress_d = segment_progress_q;
+        tf_error_d = tf_error_q;
         // State-dependent logic
         case (state_q)
             Startup: begin
@@ -276,9 +283,12 @@ module hyperbus_phy import hyperbus_pkg::*; #(
                     // earlier since tri-state enables of IO pads are quite
                     // slow compared to the data pins)
                     trx_tx_data_oe = 1'b1;
+                    tf_error_d = 1'b0;
+                    segment_progress_d = 1'b0;
                 end
             end
             SendCA: begin
+                segment_progress_d = 1'b0;
                 // Dataflow handled outside FSM
                 trx_clk_ena         = 1'b1;
                 trx_tx_data_oe      = 1'b1;
@@ -322,6 +332,7 @@ module hyperbus_phy import hyperbus_pkg::*; #(
                 if (ctl_rclk_ena) begin
                     trx_clk_ena     = 1'b1;
                     r_outstand_inc  = 1'b1;
+                    segment_progress_d = 1'b1;
                     tf_d.burst      = tf_q.burst - phys_in_use;
                     tf_d.address    = tf_q.address + 1;
                     if (ctl_tf_burst_last) begin
@@ -331,6 +342,7 @@ module hyperbus_phy import hyperbus_pkg::*; #(
                 end
                 // Force-terminate access on burst time limit
                 if (ctl_timer_one) begin
+                    if (~segment_progress_d) tf_error_d = 1'b1;
                     timer_d = cfg_i.t_csh_cycles;
                     state_d = WaitXfer;
                 end
@@ -343,6 +355,7 @@ module hyperbus_phy import hyperbus_pkg::*; #(
                 // Dataflow handled outside FSM
                 if (ctl_wclk_ena) begin
                     trx_clk_ena = 1'b1;
+                    segment_progress_d = 1'b1;
                     tf_d.burst  = tf_q.burst - phys_in_use;
                     tf_d.address    = tf_q.address + 1;
                     if (ctl_tf_burst_last) begin
@@ -353,6 +366,11 @@ module hyperbus_phy import hyperbus_pkg::*; #(
                 end
                 // Force-terminate access on burst time limit
                 if (ctl_timer_one) begin
+                    if (~segment_progress_d) begin
+                        tf_error_d    = 1'b1;
+                        b_pending_set = 1'b1;
+                        tf_d.burst    = '0;
+                    end
                     timer_d = cfg_i.t_csh_cycles;
                     state_d = WaitXfer;
                 end
@@ -388,11 +406,15 @@ module hyperbus_phy import hyperbus_pkg::*; #(
             timer_q <= StartupCycles;
             tf_q    <= hyper_tf_t'{burst_type: 1'b1, default:'0};
             cs_q    <= '0;
+            segment_progress_q <= 1'b0;
+            tf_error_q <= 1'b0;
         end else begin
             state_q <= state_d;
             timer_q <= timer_d;
             tf_q    <= tf_d;
             cs_q    <= cs_d;
+            segment_progress_q <= segment_progress_d;
+            tf_error_q <= tf_error_d;
         end
     end
 

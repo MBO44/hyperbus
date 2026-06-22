@@ -129,6 +129,10 @@ module hyperbus_axi #(
     hyperbus_pkg::hyper_blen_t ax_blen_postinc;
     logic           ax_blen_inc;
 
+    // Address decode error tracking
+    logic           ax_decode_error;
+    logic           dec_error_d, dec_error_q;
+
     // R channel
     axi_r_t         s_r_split;
 
@@ -291,7 +295,7 @@ module hyperbus_axi #(
         .addr_map_i         ( chip_rules_i          ),
         .idx_o              ( ax_chip_sel_idx       ),
         .dec_valid_o        (                       ),
-        .dec_error_o        (                       ),
+        .dec_error_o        ( ax_decode_error       ),
         .en_default_idx_i   ( 1'b1                  ),
         .default_idx_i      ( '0                    )
     );
@@ -349,7 +353,7 @@ module hyperbus_axi #(
 
     assign ser_out_rsp.r.data   = s_r_split.data;
     assign ser_out_rsp.r.last   = s_r_split.last;
-    assign ser_out_rsp.r.resp   = s_r_split.error ? axi_pkg::RESP_SLVERR : axi_pkg::RESP_OKAY;
+    assign ser_out_rsp.r.resp   = (s_r_split.error | dec_error_q) ? axi_pkg::RESP_SLVERR : axi_pkg::RESP_OKAY;
     assign ser_out_rsp.r.id     = '0;
     assign ser_out_rsp.r.user   = '0;
 
@@ -487,7 +491,7 @@ module hyperbus_axi #(
     //    B channel: passthrough
     // ============================
 
-    assign ser_out_rsp.b.resp   = b_error_i ? axi_pkg::RESP_SLVERR : axi_pkg::RESP_OKAY;
+    assign ser_out_rsp.b.resp   = (b_error_i | dec_error_q) ? axi_pkg::RESP_SLVERR : axi_pkg::RESP_OKAY;
     assign ser_out_rsp.b.user   = '0;
     assign ser_out_rsp.b.id     = '0;
     assign ser_out_rsp.b_valid  = b_valid_i;
@@ -510,8 +514,15 @@ module hyperbus_axi #(
     always_comb begin : proc_comb_trans_active
         trans_active_d = trans_active_q;
         trans_wready_d = trans_wready_q;
-        if (trans_active_reset) trans_active_d = 1'b0;
-        if (trans_active_set)   trans_active_d = 1'b1;
+        dec_error_d    = dec_error_q;
+        if (trans_active_reset) begin
+            trans_active_d = 1'b0;
+            dec_error_d    = 1'b0;
+        end
+        if (trans_active_set) begin
+            trans_active_d = 1'b1;
+            dec_error_d    = ax_decode_error;
+        end
         if (trans_wready_reset) trans_wready_d = 1'b0;
         if (trans_wready_set)   trans_wready_d = 1'b1;
     end
@@ -524,9 +535,11 @@ module hyperbus_axi #(
         if(~rst_ni) begin
             trans_active_q      <= '0;
             trans_wready_q      <= '0;
+            dec_error_q         <= '0;
         end else begin
             trans_active_q      <= trans_active_d;
             trans_wready_q      <= trans_wready_d;
+            dec_error_q         <= dec_error_d;
         end
     end
 
